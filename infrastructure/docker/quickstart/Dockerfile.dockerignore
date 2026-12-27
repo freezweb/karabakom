@@ -26,3 +26,7 @@
 **/*.p12
 **/*.pem
 **/*.key
+!examples/semantic-mapping/*.json
+!tests/governed-import-publication/*/packet.nq
+!tests/packaging/*.ttl
+!tests/packaging/discovery/*.ttl

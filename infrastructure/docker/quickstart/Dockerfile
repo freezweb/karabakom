@@ -19,6 +19,8 @@ COPY licenses/ licenses/
 COPY config/ config/
 COPY docs/ docs/
 COPY infrastructure/docker/Dockerfile infrastructure/docker/Dockerfile
+COPY examples/semantic-mapping/ examples/semantic-mapping/
+COPY tests/governed-import-publication/ tests/governed-import-publication/
 COPY tests/packaging/ tests/packaging/
 RUN --mount=type=cache,target=/root/.m2 mvn -B -ntp -DskipTests clean package
 COPY --from=studio /src/frontend/build/web frontend/build/web

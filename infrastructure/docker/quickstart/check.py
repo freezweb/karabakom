@@ -23,7 +23,9 @@ def ready():
     deadline = time.monotonic() + 240
     while time.monotonic() < deadline:
         cid = compose('ps','-q','karabakom').strip()
-        if cid and subprocess.check_output(['docker','inspect','--format','{{.State.Health.Status}}',cid],
+        if not cid:
+            raise SystemExit('Server exited before readiness')
+        if subprocess.check_output(['docker','inspect','--format','{{.State.Health.Status}}',cid],
                                            text=True).strip() == 'healthy':
             return
         time.sleep(4)
@@ -106,12 +108,13 @@ def main():
         context.load_verify_locations(cafile=str(kc))
         for line in original:
             sign_in(context, line.split(' | ')[1:])
-        compose('stop','karabakom')
+        compose('stop','karabakom','keycloak')
         compose('up','-d')
         ready()
         assert passwords() == original
         assert get('/studio/')
-        sign_in(context, original[0].split(' | ')[1:])
+        for line in original:
+            sign_in(context, line.split(' | ')[1:])
         print('Studio, discovery, issuer and restart checks passed')
 
 

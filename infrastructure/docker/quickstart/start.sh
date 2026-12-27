@@ -14,6 +14,7 @@ if [ ! -f "$home/.demo-ready" ]; then
     mv "$home/config.tmp" "$home/karabakom.yaml"
     setup apply
     setup verify
+    java -cp 'lib/*' org.karabakom.persistence.StoreInitialization "$home"
     cp /seed/id "$home/.demo-ready"
 fi
 cmp "$home/.demo-ready" /seed/id
