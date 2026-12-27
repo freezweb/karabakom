@@ -12,7 +12,7 @@ services:
       - ./tests/keycloak/realm.json:/realm.json:ro
     logging:
       driver: local
-      options: {max-size: "1m", max-file: "1"}
+      options: {max-size: "1m", max-file: "1", compress: "false"}
 
   keycloak:
     image: quay.io/keycloak/keycloak:26.4.7
