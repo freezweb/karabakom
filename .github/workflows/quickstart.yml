@@ -1,0 +1,23 @@
+name: Local Compose smoke test
+on:
+  push:
+    branches: [compose-local-studio]
+permissions:
+  contents: read
+jobs:
+  compose:
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: docker compose config --quiet
+      - run: docker compose up -d
+      - run: python3 infrastructure/docker/quickstart/check.py
+      - if: failure()
+        run: |
+          docker compose ps -a
+          docker compose logs --tail=35 karabakom
+      - if: always()
+        run: docker compose down -v

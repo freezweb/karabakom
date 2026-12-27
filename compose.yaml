@@ -1,0 +1,83 @@
+# SPDX-License-Identifier: Apache-2.0
+# Local sandbox only. Managed installations use -f docker-compose.yml.
+name: karabakom-quickstart
+services:
+  prepare:
+    build:
+      context: infrastructure/docker/quickstart
+      dockerfile: prepare.Dockerfile
+    volumes:
+      - identity:/identity
+      - seed:/seed
+      - ./tests/keycloak/realm.json:/realm.json:ro
+    logging:
+      driver: local
+      options: {max-size: "1m", max-file: "1"}
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:26.4.7
+    depends_on:
+      prepare: {condition: service_completed_successfully}
+    command:
+      - start-dev
+      - --import-realm
+      - --http-enabled=false
+      - --https-certificate-file=/opt/keycloak/data/cert.pem
+      - --https-certificate-key-file=/opt/keycloak/data/private.pem
+    environment:
+      KC_HOSTNAME: https://localhost:9443
+    ports:
+      - "127.0.0.1:9443:8443"
+    volumes:
+      - {type: volume, source: identity, target: /opt/keycloak/data, volume: {nocopy: true}}
+      - ./tests/keycloak/themes/karabakom:/opt/keycloak/themes/karabakom:ro
+
+  configure:
+    image: python:3.13-alpine
+    depends_on:
+      keycloak: {condition: service_started}
+    command: [python, -B, /bootstrap.py, configure]
+    volumes:
+      - ./infrastructure/docker/quickstart/bootstrap.py:/bootstrap.py:ro
+      - identity:/identity
+      - seed:/seed
+
+  karabakom:
+    build:
+      context: .
+      dockerfile: infrastructure/docker/quickstart/Dockerfile
+    depends_on:
+      configure: {condition: service_completed_successfully}
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,size=64m
+    mem_limit: 4g
+    stop_grace_period: 60s
+    environment:
+      KARABAKOM_TLS_BIND: 0.0.0.0
+      KARABAKOM_TLS_KEYSTORE: /seed/server.p12
+      KARABAKOM_TLS_PASSWORD_FILE: /seed/password
+      KARABAKOM_STUDIO_ASSETS: /opt/karabakom/studio
+      KARABAKOM_LOG_DIR: /var/log/karabakom
+    volumes:
+      - installation:/var/lib/karabakom
+      - logs:/var/log/karabakom
+      - seed:/seed:ro
+    ports:
+      - "127.0.0.1:8443:8443"
+      - "127.0.0.1:8553:8553"
+    healthcheck:
+      test: [CMD, java, "-Xmx48m", "-XX:ActiveProcessorCount=1", -cp, "/opt/karabakom/lib/*", org.karabakom.registration.HealthProbe]
+      interval: 15s
+      timeout: 10s
+      retries: 5
+      start_period: 120s
+
+volumes:
+  identity:
+  seed:
+  installation:
+  logs:
