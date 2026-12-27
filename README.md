@@ -1,67 +1,171 @@
 # Karabakom
 
-Original Karabakom work is [Apache 2.0](LICENSE). Keep [NOTICE](NOTICE),
-[third-party notices](THIRD-PARTY-NOTICES) and applicable upstream terms
-with distributions and extracts. See [offline delivery](docs/platform-deployment.md#offline-licenses-and-redistribution)
-before copying packages or evidence. Check the [distribution review](docs/analysis/r2-security-licenses.md)
-for open release restrictions. To report a suspected vulnerability, follow
-[private reporting instructions](SECURITY.md).
-
-## Try a registration and search
-
-[Run the integration demo](examples/integration/README.md) with a disposable HTTPS server.
-Submit Native, OpenAPI, MCP and A2A examples, retry each delivery, then find a
-published temperature sensor while it is online. No AI provider or personal
-credentials are needed. The guide also covers connecting your own application.
-
-## TypeScript consumer preview
-
-Use the [TypeScript SDK](libraries/karabakom-consumer-typescript/README.md) to search from Node.js and inspect contracts over MCP. The [example](libraries/karabakom-consumer-typescript/example.ts) uses a caller-supplied token. Build the preview locally.
-
-## Python provider preview
-
-[Register a Python service](libraries/karabakom-provider-python/README.md) at startup with Native, OpenAPI, MCP or A2A evidence. The [example](libraries/karabakom-provider-python/example.py) saves a receipt for any of the four formats or maintains availability for an already published service.
-
-## Java consumer preview
-
-[Install the Java 27 consumer](libraries/karabakom-consumer-sdk/README.md) to search via REST or MCP and read concepts and contracts via MCP. The [example](examples/consumer-sdk/SearchServices.java) is independent of Spring and the Java Provider SDK.
-
-## Python consumer preview
-
-[Install the Python client](libraries/karabakom-consumer-python/README.md) to search authorized services via REST or MCP and inspect contracts via MCP. The [basic example](libraries/karabakom-consumer-python/example.py) uses an application token. The optional [Luna agent](libraries/karabakom-consumer-python/luna_agent.py) uses machine credentials and OpenAI Agents tools for discovery. No provider is invoked.
-
-## Container deployment preview
-
-For a new local installation, build the image below and supply a trusted localhost certificate. Then use `python3 infrastructure/docker/local.py init` followed by `python3 infrastructure/docker/local.py secret` in a private terminal. See [first local start](docs/platform-deployment.md#first-local-start) for the required files, domain options and restricted administration mode.
-
-Build Server and Studio together from the repository root with `sh infrastructure/docker/build.sh --with-studio` on Linux or macOS, or `./infrastructure/docker/build.ps1 -WithStudio` on Windows. Omit the Studio option for Server alone. Follow the [Compose guide](docs/platform-deployment.md#build-and-start-server-and-studio) to prepare the installation, supply TLS files and enable Studio. The local image is under qualification. Keycloak is optional for the demo.
-
-For a stopped local registry, see [backup and isolated restore](docs/platform-deployment.md#cold-backup-and-isolated-restore). Keep the original installation until recovery has been checked.
-
-**Enterprise Semantic Registry for agentic AI**
+**The Enterprise Semantic Registry for AI Agents**
 
 *Discover what an enterprise knows. Discover what an enterprise can do.*
 
+Karabakom is an open-source registry that helps AI agents and applications find
+services by what they do, understand their inputs and outputs, and retrieve
+the contracts needed to use them. Providers can register at startup using
+Native, OpenAPI, MCP or A2A descriptions.
+
+**Preview** · [Run the demo](#try-it-yourself) · [Choose an SDK](#sdks-and-integrations) · [Explore Studio](#karabakom-studio) · [Deploy locally](#deployment) · [Apache 2.0](LICENSE)
+
+## What can an AI agent do with Karabakom?
+
+> Which machines exceeded their operating temperature in the last 24 hours?
+
+To answer this question, a maintenance agent needs historical readings and
+the operating limit for each machine. A sensor that reports only the current
+temperature cannot answer it.
+
+With Karabakom, the agent can look for published capabilities, inspect their
+contracts and check whether they cover the time range, equipment identifiers
+and units it needs. If a required capability is missing, the agent can explain
+what information it lacks.
+
+This is an illustrative workflow. The agent handles the question, calls
+services under its own permissions and compares the readings. Karabakom
+handles discovery. The demo below exercises the discovery step.
+
+## Try it yourself
+
+Find a live temperature sensor on a disposable HTTPS server. You need JDK 27
+with `JAVA_HOME` set, Maven, Python 3.11+ and an active virtual environment.
+Run these commands from the repository root. The demo creates temporary
+identities and requires no AI model, existing account or Docker installation.
+
+```sh
+mvn -B package -DskipTests
+python -m pip install cryptography jsonschema ./libraries/karabakom-provider-python ./libraries/karabakom-consumer-python
+python tests/packaging/verify-integration-examples.py
+```
+
+Look for two results in the output.
+
+- **Registration** — Each of the four formats reports `accepted and replayed once`.
+  Retrying a submission returns the same registration ID. The receipt confirms
+  delivery. Review and publication still follow.
+- **Discovery** — A separate, previously published sensor comes online and
+  shuts down. The conditional match count changes from **0 → 1 → 0**.
+  `Check requirements` means the caller still needs to verify contract
+  compatibility. The demo never invokes the sensor.
+
+[Follow the integration guide](examples/integration/README.md) to connect your own application.
+
+## How Karabakom works
+
+1. **Register.** A provider submits its description and receives a receipt.
+2. **Associate.** The deterministic English-3 matcher compares capabilities,
+   inputs and outputs with the enterprise catalog. Industry ontologies and
+   organization-specific concepts can coexist in the same catalog.
+3. **Review and publish.** Karabakom validates the proposal. An authorized
+   reviewer independently confirms complete associations before first
+   publication. Unresolved proposals stay private. An unchanged restart can
+   reuse a valid confirmation. Material changes trigger requalification.
+4. **Discover.** Authorized consumers can search published capabilities,
+   identify providers and inspect contracts. The caller decides whether
+   and how to invoke a provider.
+
+### Architecture
+
+```mermaid
+flowchart TD
+    P["Provider at startup"] --> R["Registration"]
+    C["Enterprise semantic catalog"] --> M["Semantic matching"]
+    R --> M
+    M --> V["Validation"]
+    V -->|Complete| H["Independent human confirmation"]
+    V -->|Unresolved| T["Private review"]
+    H -->|Confirmed| G["Governed publication"]
+    G --> D["Semantic discovery"]
+    A["Agent or application"] <-->|Authorized search| D
+    A -->|Separate invocation| S["Provider service"]
+```
+
+[Platform architecture](docs/adr/0032-consolidated-semantic-platform-architecture.md) · [Semantic discovery contract](docs/semantic-discovery.md)
+
+## SDKs and integrations
+
+Build the preview SDKs locally. Use a provider SDK to register a service and a
+consumer SDK to discover services.
+
+| Language | Provider | Consumer |
+| --- | --- | --- |
+| Java 27 | [Java Provider SDK](docs/provider-sdk.md) | [Java Consumer SDK](libraries/karabakom-consumer-sdk/README.md) · [Example](examples/consumer-sdk/SearchServices.java) |
+| Python | [Python Provider SDK](libraries/karabakom-provider-python/README.md) · [Example](libraries/karabakom-provider-python/example.py) | [Python Consumer SDK](libraries/karabakom-consumer-python/README.md) · [Example](libraries/karabakom-consumer-python/example.py) |
+| TypeScript (Node.js 22+) | — | [TypeScript Consumer SDK](libraries/karabakom-consumer-typescript/README.md) · [Example](libraries/karabakom-consumer-typescript/example.ts) |
+
+All three consumer SDKs support REST and MCP searches. The optional [Python agent example](libraries/karabakom-consumer-python/luna_agent.py)
+uses machine credentials for discovery and leaves provider execution to the caller.
+
+## Semantic discovery
+
+### Connecting an agent
+
+In all three REST clients, `bootstrap()` reads the public
+`/.well-known/karabakom` document without sending a token.
+The `choices()` method performs this step automatically, then requests the
+choices available to the authenticated caller. The application can select a
+returned key for a search. Direct searches can also use existing configuration.
+
+The public document helps clients locate the registry's interfaces.
+Access to services and contracts still depends on the caller's permissions.
+
+### How agents interpret contracts
+
+Consider the contracts of two independently developed agents.
+
+| Provider | Contract field | Shared semantic concept |
+|---|---|---|
+| Loan Management Agent | `outstandingBalance` | OutstandingLoanPrincipal |
+| Credit Risk Agent | `residualPrincipal` | OutstandingLoanPrincipal |
+
+Both fields represent outstanding loan principal. The reverse can happen too.
+Three systems may use the same field name for different amounts.
+
+| Provider | Contract field | Semantic concept |
+|---|---|---|
+| Loan Management | `balance` | OutstandingLoanPrincipal |
+| Account Management | `balance` | AccountingBalance |
+| Payment Management | `balance` | AvailableBalance |
+
+Shared concepts help agents spot these differences. Callers still need to
+verify technical compatibility before exchanging data.
+
+## Karabakom Studio
+
+Start with a provider in **Semantic Explorer** and follow its capabilities
+to the concepts behind their inputs and outputs. Use **Discovery Lab** to
+test a search and **Statistics** to inspect aggregate search activity.
+[Studio permissions](docs/provider-security.md#studio-read-permissions)
+determine which views a user can access.
+
+[Explore the manufacturing snapshot](demo/manufacturing/README.md#explore-the-snapshot)
+across three plants, six lines and twelve machines, or
+[set up the Studio showcase](tests/studio_demo/README.md#showcase) to
+[review a maintenance update](demo/manufacturing/README.md#review-a-maintenance-update).
+
+## Optional AI enrichment
+
+AI assistance is **off by default**. When enabled, it can suggest associations
+for unresolved registrations after English-3 runs. Proposals still follow
+the same validation and approval rules. Discovery remains deterministic
+and requires no language model.
+
+[Review the enrichment checks and remaining limitations](docs/analysis/r2-ai-optional-enrichment.md).
+
 ## Beyond Data Semantics
 
-Data has meaning. So do enterprise capabilities.
+Understanding what a loan is tells an agent little about how to originate it,
+calculate its outstanding principal, restructure repayments or assess credit
+risk. Each operation has a business meaning that survives a change of API,
+application or protocol.
 
-Understanding what a loan is does not tell an AI agent how to originate it, calculate its outstanding principal, restructure its repayment schedule or assess its credit risk.
-
-Each of these operations carries its own business meaning, independently of the application that implements it or the protocol through which it is exposed.
-
-The same applies to the information exchanged between applications and AI agents. Sharing a common communication protocol does not necessarily mean sharing a common understanding of the information being exchanged.
-
-Even when this understanding is explicitly encoded by developers within individual applications or agents, it remains fragmented, implementation-specific and potentially inconsistent across the organization. Such knowledge cannot constitute a unified, authoritative and reusable semantic foundation for the enterprise.
-
-True semantic interoperability requires meaning to be defined, shared and governed independently of the systems and agents that rely on it.
-
-Yet, in most enterprises, this knowledge remains fragmented across application documentation, API contracts, integration layers and individual development teams.
-
-<u>The risk is to re-propose, through profoundly innovative technology, the same silo architectural paradigm that has characterized corporate information systems for decades.</u>
-
-As organizations move towards agentic AI, this fragmentation becomes a new form of architectural debt: **enterprise semantic debt**.
-
+Even when developers encode these meanings explicitly, each agent may carry
+a different interpretation. A change to a business definition then requires
+teams to find and update every implementation that depends on it. A shared
+catalog gives those teams a place to define, review and reuse that knowledge.
 
 ## The New Semantic Debt
 
@@ -75,219 +179,46 @@ While traditional technical debt stems from implementation and architectural dec
 
 With the advent of agentic AI, the full implications of this debt are becoming increasingly apparent, potentially creating a structural barrier to the ability of AI agents to understand the enterprise context and operate within it reliably, consistently and at scale.
 
+## Security and governance
 
-## From Semantic Knowledge to Semantic Discovery
+Provider identity, publication authority and consumer permissions are separate.
+Finding a capability grants no right to execute it. Agents communicate directly
+with providers, which enforce their own access controls.
 
-Karabakom is an open-source Enterprise Semantic Registry designed to bridge the gap between enterprise knowledge and enterprise capabilities.
+[Provider security](docs/provider-security.md) · [Report a vulnerability privately](SECURITY.md)
 
-Its purpose is to enable AI agents to dynamically discover business capabilities through their meaning, rather than through technical names, predefined integrations or application-specific knowledge.
+## Deployment
 
-An AI agent should not need to know in advance which application implements a business operation, where it is deployed or which protocol it uses.
+The single-node Docker Compose distribution is under qualification.
+For a new installation, start with the [local setup guide](docs/platform-deployment.md#first-local-start)
+for TLS, installation files, domain selection and administrator credentials.
 
-It should be able to discover it.
+Build Server and Studio from the repository root.
 
-Karabakom brings enterprise concepts, ontologies, functional capabilities and application contracts into a unified, governed semantic registry.
+| Platform | Command |
+| --- | --- |
+| Linux or macOS | `sh infrastructure/docker/build.sh --with-studio` |
+| Windows PowerShell | `./infrastructure/docker/build.ps1 -WithStudio` |
 
-<u>By connecting what an enterprise knows with what it can do, Karabakom provides the semantic foundations for autonomous, interoperable and context-aware AI agents.</u>
+Omit the Studio option for Server alone. Follow the [Compose guide](docs/platform-deployment.md#build-and-start-server-and-studio)
+to enable Studio and start the installation. Keycloak is optional for the demo.
 
-Karabakom addresses three fundamental dimensions of enterprise semantics:
+For a stopped local registry, see [backup and isolated restore](docs/platform-deployment.md#cold-backup-and-isolated-restore). Keep the original installation until recovery has been checked.
 
-- **Data Semantics** — understanding what enterprise information means.
-- **Capability Semantics** — understanding what enterprise systems and agents can do.
-- **Interaction Semantics** — understanding the meaning of the information exchanged between applications and agents.
+## Roadmap
 
-**The enterprise defines the meaning. Karabakom enables the discovery. The agent decides how to act.**
+The [release roadmap](ROADMAP.md) tracks implementation, qualification
+evidence and remaining work before the first public release.
 
-## How Karabakom Works
+## Contributing
 
-Karabakom transforms the enterprise application landscape into a dynamic, governed and semantically discoverable ecosystem.
+Contributions to SDKs, ontologies, examples, tests and documentation are welcome.
+See the [contribution guide](CONTRIBUTING.md) for how to propose and verify a change.
 
-```mermaid
-flowchart TD
+## License
 
-    subgraph Providers["Enterprise Capability Providers"]
-        REST["REST / OpenAPI"]
-        MCP["MCP Servers"]
-        A2A["A2A Agents"]
-        NATIVE["Native Services"]
-    end
-
-    REST --> REG
-    MCP --> REG
-    A2A --> REG
-    NATIVE --> REG
-
-    subgraph KARABAKOM["Karabakom — Enterprise Semantic Registry"]
-
-        REG["Automatic Provider Registration"]
-
-        subgraph KNOWLEDGE["Enterprise Semantic Knowledge"]
-            ONT["Industry Ontologies"]
-            ENT["Enterprise Concepts"]
-            CAP["Abstract Capabilities"]
-        end
-
-        REG --> MATCH["Automatic Semantic Association"]
-
-        ONT --> MATCH
-        ENT --> MATCH
-        CAP --> MATCH
-
-        MATCH --> VALID["Automatic Qualification"]
-
-        VALID --> HUMAN["Human Semantic Confirmation"]
-
-        HUMAN --> PUB["Governed Capability Publication"]
-
-        PUB --> DISC["Semantic Discovery Engine"]
-
-        SEC["Security and Governance<br/>Zero Trust · Authorization · Auditability"]
-
-        SEC -.-> REG
-        SEC -.-> VALID
-        SEC -.-> PUB
-        SEC -.-> DISC
-
-    end
-
-    STEWARD["Data Engineers<br/>Semantic Stewards"] <--> HUMAN
-
-    DISC <-->|Semantic Discovery| AGENT1["AI Agent A"]
-    DISC <-->|Semantic Discovery| AGENT2["AI Agent B"]
-    DISC <-->|Semantic Discovery| AGENT3["AI Agent C"]
-
-    AGENT1 <-->|Shared Meaning| AGENT2
-    AGENT2 <-->|Shared Meaning| AGENT3
-
-    classDef provider fill:#e8eef8,stroke:#647fa5,color:#20354f
-    classDef semantic fill:#e5f3ed,stroke:#57957a,color:#214c38
-    classDef governance fill:#fff1dc,stroke:#c59b4e,color:#654a20
-    classDef agent fill:#ece8f8,stroke:#8c79b6,color:#40315f
-
-    class REST,MCP,A2A,NATIVE provider
-    class ONT,ENT,CAP,MATCH,DISC semantic
-    class HUMAN,STEWARD,SEC governance
-    class AGENT1,AGENT2,AGENT3 agent
-```
-
-### 1. Automatic Registration
-
-Applications, services, MCP servers and AI agents exposing capabilities can automatically register with Karabakom at startup.
-
-Existing applications and emerging AI technologies can participate in the same ecosystem through REST/OpenAPI, MCP, A2A or the Karabakom Native SDK.
-
-There is no need to replace existing enterprise systems or force them to adopt a single communication protocol.
-
-### 2. Automatic Semantic Association
-
-Karabakom analyzes the capabilities exposed by each provider, including their input and output contracts, and associates them with the enterprise semantic catalog.
-
-Industry-standard ontologies and enterprise-specific concepts contribute to a shared semantic foundation.
-
-The semantic engine operates deterministically, without requiring a Large Language Model and without exposing developers to the underlying complexity of ontologies.
-
-### 3. Human-Governed Semantic Qualification
-
-<u>Automation does not mean uncontrolled semantic growth.</u>
-
-Every new semantic association undergoes automatic technical, semantic and security validation.
-
-Authorized data engineers and semantic stewards independently review and confirm the proposed associations before their first publication.
-
-Unchanged provider registrations can reuse valid previous confirmations, while material changes undergo renewed qualification.
-
-The organization remains in control of its semantic knowledge, preventing ambiguity, inconsistency and the uncontrolled proliferation of equivalent concepts.
-
-### 4. Dynamic Semantic Discovery
-
-Once qualified and published, capabilities become discoverable by authorized AI agents.
-
-Through Karabakom, agents can:
-
-- Discover enterprise capabilities through their business meaning.
-- Identify the applications, services and agents that provide them.
-- Retrieve the technical contracts required for their invocation.
-- Understand the semantic meaning of inputs and outputs.
-- Explore relationships between enterprise concepts.
-- Identify potentially compatible capabilities across different applications and protocols.
-- Discover new capabilities as the enterprise ecosystem evolves.
-
-An AI agent does not need to be explicitly configured with every available enterprise capability.
-
-As new capabilities are registered, qualified and published, agents can discover them dynamically at runtime, whenever they are needed.
-
-Karabakom enables a transition from agents designed around a predefined set of tools to agents capable of autonomously navigating an evolving enterprise application ecosystem.
-
-### 5. Semantic Interoperability Between Agents
-
-The ability of two AI agents to communicate through a common protocol does not necessarily mean that they share the same understanding of the information they exchange.
-
-Technical interoperability does not guarantee semantic interoperability.
-
-**Protocols enable agents to communicate. Shared semantics enable agents to understand each other.**
-
-Karabakom addresses this challenge by associating not only enterprise capabilities, but also their input and output contracts, with a shared and governed semantic catalog.
-
-Consider two independently developed AI agents:
-
-| Provider | Contract field | Shared semantic concept |
-|---|---|---|
-| Loan Management Agent | `outstandingBalance` | OutstandingLoanPrincipal |
-| Credit Risk Agent | `residualPrincipal` | OutstandingLoanPrincipal |
-
-Although the two agents use different technical terminology, Karabakom enables them to discover that their contracts refer to the same business concept.
-
-Conversely, two applications may expose fields with identical names but fundamentally different meanings.
-
-| Provider | Contract field | Semantic concept |
-|---|---|---|
-| Loan Management | `balance` | OutstandingLoanPrincipal |
-| Account Management | `balance` | AccountingBalance |
-| Payment Management | `balance` | AvailableBalance |
-
-Karabakom makes these semantic differences explicit, reducing the risk of misinterpretation and incorrect capability composition.
-
-Agents can leverage this shared semantic foundation to identify compatible capabilities, interpret exchanged information and build dynamic collaborations across independently developed systems.
-
-Semantic compatibility does not replace technical contract validation, but provides an essential foundation for it.
-
-Karabakom does not act as a communication intermediary. Applications and agents continue to communicate directly through their respective protocols.
-
-The objective is not to impose a common technical language, but to establish a common business meaning.
-
-### 6. Security and Trust by Design
-
-Enterprise autonomy requires enterprise control.
-
-Karabakom is designed around Zero Trust principles, authenticated provider identities, fine-grained authorization, governed publication and auditable semantic decisions.
-
-Security and governance are cross-cutting architectural concerns throughout the entire capability lifecycle, from provider registration to semantic discovery.
-
-Discovery and execution remain strictly separated.
-
-Discovering a capability does not automatically grant permission to execute it.
-
-The result is an ecosystem in which applications and AI agents can evolve independently while operating within a shared, secure and human-governed semantic foundation.
-
-## Core Principles
-
-| Principle | Description |
-|---|---|
-| **Beyond Data Semantics** | Enterprise capabilities and exchanged information have meaning, just as enterprise data does. |
-| **Semantic Capability Discovery** | Discover business functionality through its meaning. |
-| **Dynamic Discovery** | Discover newly published capabilities at runtime. |
-| **Universal Discovery** | Discover capabilities independently of their communication protocols. |
-| **Semantic Interoperability** | Establish a shared understanding across applications and AI agents. |
-| **Deterministic Discovery** | Reproducible, explainable semantic discovery without LLM dependencies in the core. |
-| **Human-Governed Semantics** | Keep enterprise semantic knowledge under authorized human supervision. |
-| **Ontology Complexity Abstraction** | Leverage formal ontologies without requiring every developer to become an ontology specialist. |
-| **Security by Design** | Protect semantic knowledge and capability discovery through authentication, authorization and governance. |
-| **Agent-first, not agent-only** | Designed for agentic AI, accessible to traditional applications. |
-| **Cloud Agnostic** | Independent of specific cloud providers and AI model vendors. |
-
----
-
-**Automatic registration. Governed semantics. Autonomous discovery. Shared understanding.**
-
-**Human-governed knowledge. Machine-discoverable capabilities.**
-
+Original Karabakom work is [Apache 2.0](LICENSE). Keep [NOTICE](NOTICE),
+[third-party notices](THIRD-PARTY-NOTICES) and applicable upstream terms
+with distributions and extracts. See [offline delivery](docs/platform-deployment.md#offline-licenses-and-redistribution)
+before copying packages or evidence. Check the [distribution review](docs/analysis/r2-security-licenses.md)
+for open release restrictions.
