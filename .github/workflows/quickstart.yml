@@ -18,6 +18,6 @@ jobs:
       - if: failure()
         run: |
           docker compose ps -a
-          docker compose logs --tail=35 karabakom
+          docker compose logs --tail=35 karabakom configure
       - if: always()
         run: docker compose down -v

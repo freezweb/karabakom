@@ -9,7 +9,7 @@ WORKDIR /src/frontend
 COPY frontend/ ./
 RUN flutter pub get --enforce-lockfile && flutter build web --release --no-pub --base-href /studio/ --no-web-resources-cdn
 
-FROM eclipse-temurin:27-jdk-noble AS server
+FROM eclipse-temurin:27.0.1.1_4-jdk-resolute AS server
 RUN apt-get update && apt-get install -y --no-install-recommends maven python3 && rm -rf /var/lib/apt/lists/*
 WORKDIR /src
 COPY pom.xml LICENSE NOTICE THIRD-PARTY-NOTICES ./

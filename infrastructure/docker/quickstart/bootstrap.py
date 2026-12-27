@@ -21,6 +21,8 @@ def certificate(directory, host):
     subprocess.run(['openssl', 'req', '-newkey', 'rsa:3072', '-nodes', '-x509',
                     '-days', '365', '-subj', '/CN=localhost', '-addext',
                     'subjectAltName=DNS:localhost,DNS:' + host + ',IP:127.0.0.1',
+                    '-addext', 'basicConstraints=critical,CA:FALSE',
+                    '-addext', 'keyUsage=critical,digitalSignature,keyEncipherment',
                     '-addext', 'extendedKeyUsage=serverAuth', '-keyout', 'private.pem',
                     '-out', 'cert.pem'], cwd=directory, check=True, stderr=subprocess.DEVNULL)
 
