@@ -11,6 +11,23 @@ Native, OpenAPI, MCP or A2A descriptions.
 
 **Preview** · [Run the demo](#try-it-yourself) · [Choose an SDK](#sdks-and-integrations) · [Explore Studio](#karabakom-studio) · [Deploy locally](#deployment) · [Apache 2.0](LICENSE)
 
+## Local Studio quickstart
+
+From a clean checkout with Docker Compose v2 and Linux containers, run
+
+```sh
+docker compose up -d
+```
+
+Open [Studio](https://localhost:8443/studio/) and choose **Local Keycloak**.
+Run `docker compose logs prepare` privately to see the randomly generated
+`explorer` and `operator` passwords. The first run downloads build tools
+and compiles Server and Studio. Both localhost certificates are self-signed.
+
+**Local demo only.** Anyone with access to the preparation logs can sign in.
+See [first login and certificate setup](docs/platform-deployment.md#one-command-local-studio)
+before use. Existing managed installations must specify `-f docker-compose.yml`.
+
 ## What can an AI agent do with Karabakom?
 
 > Which machines exceeded their operating temperature in the last 24 hours?
@@ -190,7 +207,7 @@ with providers, which enforce their own access controls.
 ## Deployment
 
 The single-node Docker Compose distribution is under qualification.
-For a new installation, start with the [local setup guide](docs/platform-deployment.md#first-local-start)
+For a managed installation, start with the [local setup guide](docs/platform-deployment.md#first-local-start)
 for TLS, installation files, domain selection and administrator credentials.
 
 Build Server and Studio from the repository root.

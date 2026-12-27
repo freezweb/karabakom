@@ -116,3 +116,6 @@ ontology/karabakom-ontology-saref4grid/src/main/resources/META-INF/karabakom/* t
 ontology/karabakom-ontology-fhir/src/main/resources/external/fhir/** -text
 ontology/karabakom-ontology-fhir/src/main/resources/catalog/* text eol=lf
 ontology/karabakom-ontology-fhir/src/main/resources/META-INF/karabakom/* text eol=lf
+
+# Keep the local Compose launcher executable on Windows checkouts.
+infrastructure/docker/quickstart/*.sh text eol=lf

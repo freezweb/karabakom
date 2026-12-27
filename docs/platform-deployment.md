@@ -43,6 +43,82 @@ custody requirements.
    For an already enrolled snapshot follow
    [custody recovery](ai-custody.md#rotation-snapshots-and-failure).
 
+## One-command local Studio
+
+From the repository root, use a recent Docker Compose v2 with BuildKit,
+Linux containers, internet access and free host ports 8443, 8553 and 9443.
+Use a clean checkout with no external Compose overrides. The first build
+downloads Flutter, Java and Maven dependencies. No host JDK, Flutter, Python,
+prebuilt Karabakom image or certificate is needed.
+
+```sh
+docker compose up -d
+docker compose ps -a
+docker compose logs prepare
+```
+
+The root `compose.yaml` selects the isolated `karabakom-quickstart` project.
+Compose may warn that it also found `docker-compose.yml`. That second file is
+for managed installations. Keep using `docker compose -f docker-compose.yml`
+with their original project name and settings, including when stopping them.
+Do not start both projects on the same host ports.
+
+The one-shot `prepare` and `configure` containers should exit with code 0.
+Wait for `karabakom` to become healthy. The normal server starts with Studio,
+the Manufacturing ontology selection, TDB2, REST discovery and MCP at
+`https://localhost:8553/mcp`. The catalog starts without published providers.
+The [manufacturing showcase](../demo/manufacturing/README.md) is a separate dataset.
+
+### First login
+
+Use a private terminal. The first `prepare` log contains two random passwords
+in clear text. Anyone who can read or collect these Docker logs can use them.
+Keep the credentials in private storage before recreating containers. Reusing the
+volumes never regenerates the passwords. Removing the container removes its logs.
+Never forward these logs, upload them as CI artifacts or use this configuration
+with production data. Host ports bind only to IPv4 loopback.
+
+| Keycloak login | Local grants |
+| --- | --- |
+| `explorer` | Read concepts and search discovery within the demo grant |
+| `operator` | Same access plus scoped Registry read access |
+
+Both users have direct grants for `urn:demo:factory`. They cannot publish,
+administer the installation or manage Keycloak. Real resources require their
+own grants. Neither a Keycloak administrator nor a shared default password is
+created.
+
+Studio and Keycloak use separate self-signed certificates for localhost.
+Use a dedicated test browser profile and establish trust for **both** origins
+before signing in. If needed, export only the public certificates and verify
+their fingerprints against the browser certificates. Do not disable TLS checks.
+
+```sh
+docker compose cp karabakom:/seed/cert.pem studio-local.crt
+docker compose cp keycloak:/opt/keycloak/data/cert.pem identity-local.crt
+```
+
+Visit [the issuer](https://localhost:9443/realms/karabakom-demo/.well-known/openid-configuration)
+and [Studio](https://localhost:8443/studio/) on the Docker host. Choose
+**Local Keycloak** in Studio. Use `localhost` for both origins so that the
+issuer and redirect match. The local certificates last 365 days.
+
+If needed, retrieve the separate one-time Local Administrator secret in a
+private terminal. It is never printed by Compose startup.
+
+```sh
+docker compose exec karabakom java -cp '/opt/karabakom/lib/*' org.karabakom.setup.Setup take-admin-secret --config-dir /var/lib/karabakom
+```
+
+### Stop and resume
+
+Use `docker compose stop` and `docker compose up -d` to retain the containers
+and named volumes. After source changes use `docker compose up -d --build`.
+Keep the identity, seed and installation volumes together. If setup is interrupted,
+inspect `docker compose ps -a` and the configure and server logs. The launcher
+refuses to overwrite a partial installation or silently accept changed signing
+keys. Deleting the project volumes destroys the registry and identities.
+
 ## Single-node Compose foundation (R1.1.E / early R2)
 
 The root `docker-compose.yml` runs one Java 27 Server with TDB2 and an optional Keycloak 26.4.7 `demo` profile. This is a deployment foundation under qualification, not an official production distribution. It has no mandatory database, proxy or frontend service. Its `KARABAKOM_IMAGE` reference may later name a published image. `infrastructure/docker/build.ps1` clean-packages the Maven reactor and copies the Server runtime dependencies and supported ontology distribution JARs into a Java 27 JRE image. Pass `-WithStudio` to build Flutter Web at `/studio/`; otherwise the image is backend only. Flutter is absent from the runtime image. The image starts the existing combined `McpApplication`; its MCP listener activates only when enabled in YAML. Normal startup never creates an absent TDB2 store.
@@ -88,8 +164,8 @@ export KARABAKOM_STUDIO_ASSETS=/opt/karabakom/studio
 test -s "$KARABAKOM_INSTALLATION_DIR/karabakom.yaml" &&
   test -s "$KARABAKOM_TLS_DIR/server.p12" &&
   test -s "$KARABAKOM_TLS_DIR/password" &&
-  docker compose config --quiet &&
-  docker compose up -d --pull never karabakom
+  docker compose -f docker-compose.yml config --quiet &&
+  docker compose -f docker-compose.yml up -d --pull never karabakom
 ```
 
 Open `https://localhost:8443/studio/` with a trusted certificate valid for localhost, or use the configured HTTPS host and port. The file checks cover presence only. Compose validates the service definition. Confirm login and Registry separately.
@@ -98,9 +174,9 @@ Open `https://localhost:8443/studio/` with a trusted certificate valid for local
 
 Create an operator-owned installation directory and separate TLS directory. Set `KARABAKOM_INSTALLATION_DIR` and `KARABAKOM_TLS_DIR` to their absolute host paths before `docker compose` commands. The installation directory holds `karabakom.yaml`, composition lock, TDB2 data, administrative verifier and projected public JWKS; back up this entire boundary together while the server is stopped. The TLS directory holds `server.p12` and UTF-8 `password` with the server keystore password. Give container UID/GID 10001 read access to TLS material and read/write access to installation state. Windows host bind mounts can appear group/world writable to Linux and are rejected by Local Administrator setup. For an isolated Docker Desktop demonstration, set `KARABAKOM_INSTALLATION_TYPE=volume`, `KARABAKOM_INSTALLATION_DIR=karabakom-demo-installation`, `KARABAKOM_TLS_TYPE=volume` and `KARABAKOM_TLS_DIR=karabakom-demo-tls`. Give both named-volume roots UID/GID 10001 and mode 0700 with a one-shot operator container, then copy YAML and PKCS12 material into them and set file mode 0600. The Docker Desktop rehearsal found a Windows TLS bind mount appeared mode 0777 and did not retain it. Never use these disposable volumes for an enterprise installation. Keep private keys and password files out of source control and logs. REST binds inside the container on 8443; `KARABAKOM_REST_BIND` and `KARABAKOM_REST_PORT` control the host mapping. `KARABAKOM_MEMORY_LIMIT` and `KARABAKOM_CPU_LIMIT` limit the container. Configure the exact host name in the TLS certificate and client trust, and the Web origin and OIDC issuer in authoritative installation YAML.
 
-On a new, empty installation, write the approved YAML composition and `administration.bootstrap: true` without a security policy. Execute the existing setup entry point in a one-shot container, for example `docker compose run --rm --no-deps --entrypoint java karabakom -cp '/opt/karabakom/lib/*' org.karabakom.setup.Setup plan --config-dir /var/lib/karabakom`; repeat with `apply` and `initialize-admin`. The last command does not print the secret. Retrieve it once in a private terminal with `take-admin-secret` in place of `plan`; do not redirect, record or share its output. `recover-admin` is an explicit offline operation only after stopping the server. Existing installations are never automatically initialized. Bootstrap serves restricted administrative routes only; it is not semantic readiness. To enter normal operation, configure the exact external issuer, audience, public client IDs, local human and machine grants, and a projected local public signing JWKS, set bootstrap false, validate/apply the updated configuration, then run `docker compose run --rm --no-deps --entrypoint sh karabakom -c 'umask 077; exec java -cp "/opt/karabakom/lib/*" org.karabakom.persistence.StoreInitialization /var/lib/karabakom'` once on a genuinely new installation. Repeating initialization refuses a nonempty store. Start the server after this offline step. The external provider must meet the supported [token profile](provider-security.md#token-profile-and-key-rotation); arbitrary OIDC compatibility is not claimed.
+On a new, empty installation, write the approved YAML composition and `administration.bootstrap: true` without a security policy. Execute the existing setup entry point in a one-shot container, for example `docker compose -f docker-compose.yml run --rm --no-deps --entrypoint java karabakom -cp '/opt/karabakom/lib/*' org.karabakom.setup.Setup plan --config-dir /var/lib/karabakom`; repeat with `apply` and `initialize-admin`. The last command does not print the secret. Retrieve it once in a private terminal with `take-admin-secret` in place of `plan`; do not redirect, record or share its output. `recover-admin` is an explicit offline operation only after stopping the server. Existing installations are never automatically initialized. Bootstrap serves restricted administrative routes only; it is not semantic readiness. To enter normal operation, configure the exact external issuer, audience, public client IDs, local human and machine grants, and a projected local public signing JWKS, set bootstrap false, validate/apply the updated configuration, then run `docker compose -f docker-compose.yml run --rm --no-deps --entrypoint sh karabakom -c 'umask 077; exec java -cp "/opt/karabakom/lib/*" org.karabakom.persistence.StoreInitialization /var/lib/karabakom'` once on a genuinely new installation. Repeating initialization refuses a nonempty store. Start the server after this offline step. The external provider must meet the supported [token profile](provider-security.md#token-profile-and-key-rotation); arbitrary OIDC compatibility is not claimed.
 
-Run `docker compose up -d` for the configured enterprise installation and `docker compose down` to stop without deleting bind-mounted state. `docker compose restart karabakom` preserves that state but invalidates process-local administrative sessions. Rebuild and recreate only after a cold backup. A live filesystem copy of TDB2 is not a qualified backup. For a demo, set a disposable `DEMO_KEYCLOAK_ADMIN_PASSWORD` privately, prepare `DEMO_TLS_DIR` with `cert.pem` and `key.pem`, and set `DEMO_KEYCLOAK_DATA_DIR` to an isolated disposable directory before `docker compose --profile demo up -d`. The qualified realm is bind-mounted directly from `tests/keycloak/realm.json`. Keycloak's URL and exact issuer must be reachable consistently by Server, browser and Desktop; configure local name resolution and verified TLS before using OIDC. The demo profile alone does not provision users, trust or the local JWKS projection. Use `tests/keycloak/project-jwks.ps1` after TLS-verified retrieval. Never delete enterprise installation data as a demo reset.
+Run `docker compose -f docker-compose.yml up -d` for the configured enterprise installation and `docker compose -f docker-compose.yml down` to stop without deleting bind-mounted state. `docker compose -f docker-compose.yml restart karabakom` preserves that state but invalidates process-local administrative sessions. Rebuild and recreate only after a cold backup. A live filesystem copy of TDB2 is not a qualified backup. For a demo, set a disposable `DEMO_KEYCLOAK_ADMIN_PASSWORD` privately, prepare `DEMO_TLS_DIR` with `cert.pem` and `key.pem`, and set `DEMO_KEYCLOAK_DATA_DIR` to an isolated disposable directory before `docker compose -f docker-compose.yml --profile demo up -d`. The qualified realm is bind-mounted directly from `tests/keycloak/realm.json`. Keycloak's URL and exact issuer must be reachable consistently by Server, browser and Desktop; configure local name resolution and verified TLS before using OIDC. The demo profile alone does not provision users, trust or the local JWKS projection. Use `tests/keycloak/project-jwks.ps1` after TLS-verified retrieval. Never delete enterprise installation data as a demo reset.
 
 The container drops Linux capabilities, runs as UID 10001, has a read-only root filesystem and bounded Docker `json-file` logs (five files of 10 MB per service). The startup script sets umask 077. The [application log](#application-logs) has its own volume and retention policy. Security audit events remain on stderr. Compose checks [Server readiness](#server-health). An external issuer outage does not imply TDB2 or Local Administrator failure. MCP has a separate loopback-published host port, 8553 by default, reserved even when disabled. To enable it, configure `mcp.enabled: true`, `mcp.bind: 0.0.0.0`, `mcp.port` equal to `KARABAKOM_MCP_CONTAINER_PORT`, and the exact externally reachable `mcp.resource-uri` in YAML; restrict the host binding appropriately. Studio Desktop uses the same REST HTTPS origin, independent of Web asset enablement. This foundation does not claim zero-downtime upgrades or physical-failure recovery.
 
@@ -120,14 +196,14 @@ From a host that trusts the configured certificate, adjust the HTTPS origin to m
 ```sh
 curl --fail --show-error https://localhost:8443/health/live
 curl --fail --show-error https://localhost:8443/health/ready
-docker compose ps
+docker compose -f docker-compose.yml ps
 ```
 
-Compose runs the Java readiness command over HTTPS on container loopback port 8443 every 30 seconds. It pins the listener certificate from the protected TLS mount, rejects redirects and uses no application credentials. Docker allows six seconds per check, three consecutive failures and a 30-second startup grace period. During bootstrap an unhealthy container is expected. Start it with `docker compose up -d` and complete administration without waiting for healthy status. Inspect `/api/v1/auth/configuration` for the public bootstrap flag. In normal mode check startup logs, TLS validity and registry access before routing traffic. Never reinitialize an existing store to clear a failing probe.
+Compose runs the Java readiness command over HTTPS on container loopback port 8443 every 30 seconds. It pins the listener certificate from the protected TLS mount, rejects redirects and uses no application credentials. Docker allows six seconds per check, three consecutive failures and a 30-second startup grace period. During bootstrap an unhealthy container is expected. Start it with `docker compose -f docker-compose.yml up -d` and complete administration without waiting for healthy status. Inspect `/api/v1/auth/configuration` for the public bootstrap flag. In normal mode check startup logs, TLS validity and registry access before routing traffic. Never reinitialize an existing store to clear a failing probe.
 
 ### Application logs
 
-Rebuild the Server image before using the updated Compose file. Compose mounts the named volume `karabakom-logs` at `/var/log/karabakom` for UID 10001, separate from the registry and TLS material. No extra service is required. Read recent entries with `docker compose exec karabakom tail -n 50 /var/log/karabakom/application.log` using the default name. Restrict access to this volume and to Docker logs.
+Rebuild the Server image before using the updated Compose file. Compose mounts the named volume `karabakom-logs` at `/var/log/karabakom` for UID 10001, separate from the registry and TLS material. No extra service is required. Read recent entries with `docker compose -f docker-compose.yml exec karabakom tail -n 50 /var/log/karabakom/application.log` using the default name. Restrict access to this volume and to Docker logs.
 
 | Setting | Default | Effect |
 | --- | --- | --- |
@@ -152,7 +228,7 @@ and the imported `karabakom-demo` realm selects it automatically.
 
 For a **persisted** demo, use the same project, TLS, data and environment
 settings as in the Windows instructions below. Run
-`docker compose --profile demo up -d --no-deps keycloak` to apply the
+`docker compose -f docker-compose.yml --profile demo up -d --no-deps keycloak` to apply the
 new theme mount. A restart alone cannot add a mount. Keep existing volumes.
 In the Keycloak admin console select **karabakom-demo → Realm settings →
 Themes → Login theme → karabakom** and save. Under **Localization** enable
@@ -179,11 +255,11 @@ $env:DEMO_KEYCLOAK_BIND = '192.168.1.33'
 $env:DEMO_KEYCLOAK_HOSTNAME = '192.168.1.33'
 $protected = Get-Content .local-demo/keycloak-admin-password.dpapi -Raw | ConvertTo-SecureString
 $env:DEMO_KEYCLOAK_ADMIN_PASSWORD = [System.Net.NetworkCredential]::new('', $protected).Password
-docker compose --profile demo up -d
+docker compose -f docker-compose.yml --profile demo up -d
 Remove-Item Env:DEMO_KEYCLOAK_ADMIN_PASSWORD
 ```
 
-Use `docker compose restart karabakom` to restart without changing persistent state, or `docker compose --profile demo down` to stop without removing either named volume or the Keycloak data directory. Rerun the complete startup block, including temporary password provisioning, to recreate stopped services. The Windows executable is `frontend/build/windows/x64/runner/Release/karabakom_studio.exe`; launch it with `Start-Process -FilePath (Resolve-Path frontend/build/windows/x64/runner/Release/karabakom_studio.exe).Path` and connect it to `https://localhost:8443`. Web and Desktop use the same Server installation and distinct exact public client redirects. Headless mode is selected with an empty `KARABAKOM_STUDIO_ASSETS` followed by controlled recreation; Desktop still points at the same HTTPS REST URL.
+Use `docker compose -f docker-compose.yml restart karabakom` to restart without changing persistent state, or `docker compose -f docker-compose.yml --profile demo down` to stop without removing either named volume or the Keycloak data directory. Rerun the complete startup block, including temporary password provisioning, to recreate stopped services. The Windows executable is `frontend/build/windows/x64/runner/Release/karabakom_studio.exe`; launch it with `Start-Process -FilePath (Resolve-Path frontend/build/windows/x64/runner/Release/karabakom_studio.exe).Path` and connect it to `https://localhost:8443`. Web and Desktop use the same Server installation and distinct exact public client redirects. Headless mode is selected with an empty `KARABAKOM_STUDIO_ASSETS` followed by controlled recreation; Desktop still points at the same HTTPS REST URL.
 
 In a private terminal, retrieve the Local Administrator secret exactly once with the `Setup take-admin-secret` one-shot command shown above in place of `plan`. A blocked or lost delivery requires stopping the Server, running `Setup recover-admin`, then taking its new one-time secret and restarting. The disposable `demo-human` password is held in `.local-demo/demo-human-password.dpapi` for this Windows user; to display it only in a private terminal, run `$protected = Get-Content .local-demo/demo-human-password.dpapi -Raw | ConvertTo-SecureString; [System.Net.NetworkCredential]::new('', $protected).Password`. Do not capture that output in logs or reports. The Keycloak administrator password is similarly protected in `.local-demo/keycloak-admin-password.dpapi` and is for demonstration administration only. None of these files belongs in the image or repository history.
 
@@ -202,7 +278,7 @@ The final command must produce no entries. Temporary certificate and key files u
 For a deliberate demonstration reset, first stop the profile and identify the four exact named volumes and ignored `.local-demo/` directory. Ordinary stop, restart, image rebuild and upgrade must never remove them. Never use a broad `docker volume prune` or apply this reset to an enterprise installation. Cold backup of the installation and Keycloak data volumes must precede any destructive rehearsal; a live TDB2 filesystem copy is not a qualified backup. After confirming that these targets belong only to the disposable R1.1.E environment, use this explicit operator-intent gate:
 
 ```powershell
-docker compose --profile demo down
+docker compose -f docker-compose.yml --profile demo down
 $demo = (Resolve-Path .local-demo).Path
 $expected = Join-Path (Get-Location).Path '.local-demo'
 if ($demo -ne $expected) { throw 'Unexpected demonstration directory' }
@@ -432,7 +508,7 @@ The GET revision is opaque and includes the current pending configuration and st
 
 For a private HTTPS issuer using a local development certificate, place only the verified issuer certificate in a protected PKCS12 trust store mounted read-only into the Java container. Set `javax.net.ssl.trustStore` and `javax.net.ssl.trustStorePassword` explicitly for that container, with the trust store readable only by its service account. This changes neither discovery's exact host allowlist nor TLS hostname and issuer checks. Review the certificate SAN, validity and fingerprint before adding it. The R1.10.A.3 demonstration uses a disposable, ignored Compose override and a mode-0600 trust store in the existing TLS volume; it does not change enterprise defaults. For repeatable development after the current one-day certificates expire, propose a dedicated local development CA kept in protected operator storage, a 30-day server and Keycloak leaf with exact DNS/IP SANs, and certificate-specific trust in the Windows Current User store and Java trust store. Issue a new leaf when the address changes. Importing any replacement trust anchor requires explicit maintainer authorization.
 
-To activate, stop the Server, back up the entire installation, and run the offline Java entry point `org.karabakom.registration.IdentityProviderActivation DIR` with the Server runtime classpath. For the Compose installation, use `docker compose run --rm --no-deps --entrypoint java karabakom -cp '/opt/karabakom/lib/*' org.karabakom.registration.IdentityProviderActivation /var/lib/karabakom --mcp`. The packaged MCP profile requires enabled runtime and discovery services and a configured TDB2 directory. Studio lists missing settings during bootstrap. The `--mcp` check runs against the staged YAML before moving any staged keys. The command without the flag retains the profile-independent activation behavior. If prerequisites are missing, keep the server stopped, back up the candidate, reconcile installation YAML using the setup procedure, and stage a new candidate against the updated revision. An existing stale candidate must be resolved before restaging. The check does not create, open or verify a database. Activation validates the local keys, checks the pending YAML base revision, atomically replaces authoritative YAML and applies the Setup composition lock. A failed apply restores the previous YAML; if restoration itself fails, a protected previous YAML copy is retained and the command reports its path. No server restart is performed by the command. On a new installation, run the existing explicit `StoreInitialization` command after activation and before normal Server startup. Do not initialize a store during restricted bootstrap. Start the normal Server only after successful activation and, when needed, StoreInitialization. If the pending file could not be removed after successful activation, GET reports `cleanupRequired: true`; stop the server and remove only the stale pending file after verifying its body equals active YAML. The administrative credential verifier remains unchanged. Headless operators may still edit authoritative YAML and run Setup plan/apply manually with the server stopped.
+To activate, stop the Server, back up the entire installation, and run the offline Java entry point `org.karabakom.registration.IdentityProviderActivation DIR` with the Server runtime classpath. For the Compose installation, use `docker compose -f docker-compose.yml run --rm --no-deps --entrypoint java karabakom -cp '/opt/karabakom/lib/*' org.karabakom.registration.IdentityProviderActivation /var/lib/karabakom --mcp`. The packaged MCP profile requires enabled runtime and discovery services and a configured TDB2 directory. Studio lists missing settings during bootstrap. The `--mcp` check runs against the staged YAML before moving any staged keys. The command without the flag retains the profile-independent activation behavior. If prerequisites are missing, keep the server stopped, back up the candidate, reconcile installation YAML using the setup procedure, and stage a new candidate against the updated revision. An existing stale candidate must be resolved before restaging. The check does not create, open or verify a database. Activation validates the local keys, checks the pending YAML base revision, atomically replaces authoritative YAML and applies the Setup composition lock. A failed apply restores the previous YAML; if restoration itself fails, a protected previous YAML copy is retained and the command reports its path. No server restart is performed by the command. On a new installation, run the existing explicit `StoreInitialization` command after activation and before normal Server startup. Do not initialize a store during restricted bootstrap. Start the normal Server only after successful activation and, when needed, StoreInitialization. If the pending file could not be removed after successful activation, GET reports `cleanupRequired: true`; stop the server and remove only the stale pending file after verifying its body equals active YAML. The administrative credential verifier remains unchanged. Headless operators may still edit authoritative YAML and run Setup plan/apply manually with the server stopped.
 
 ## Offline licenses and redistribution
 
