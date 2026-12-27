@@ -321,6 +321,41 @@ class ContractCompatibilityTest {
         } finally { model.close(); }
     }
 
+    @Test void manufacturingTemperatureRequiresTheRequestedTemporalBasis() {
+        // Two independent synthetic projections of the same machine and temperature slot.
+        // No endpoint, published fixture or production matching rule is changed.
+        var current = load();
+        var historical = load();
+        String currentBasis = "urn:fixture:temporal-test:current";
+        String historicalBasis = "urn:fixture:temporal-test:historical";
+        String basisProperty = "https://karabakom.org/karabakom/ontology/capability/temporalBasis";
+        try {
+            for (var model : List.of(current, historical)) {
+                model.getResource(NS+"sampleValue").removeAll(model.getProperty(basisProperty))
+                        .addProperty(model.getProperty(basisProperty), model.getResource(model == current ? currentBasis : historicalBasis));
+            }
+            var input = new ContractCompatibility.Field(null,NS+"plantMachineKeys",null,null,null,NS+"machine");
+            var now = new ContractCompatibility.Field(NS+"temperatureValue",null,currentBasis,DECIMAL,NS+"degreeCelsius",null);
+            var past = new ContractCompatibility.Field(NS+"temperatureValue",null,historicalBasis,DECIMAL,NS+"degreeCelsius",null);
+            for (var model : List.of(current, historical)) {
+                var grants = localGrants(model);
+                var matching = ContractCompatibility.assess(model,model,null,NS+"sampleContract1",grants,
+                        List.of(input),List.of(model == current ? now : past),null);
+                assertEquals(Compatibility.ESTABLISHED, matching.outcome());
+                var crossed = ContractCompatibility.assess(model,model,null,NS+"sampleContract1",grants,
+                        List.of(input),List.of(model == current ? past : now),null);
+                assertEquals(Compatibility.INCOMPATIBLE, crossed.outcome());
+                assertTrue(crossed.conditions().stream().anyMatch(c -> c.code().equals("OUTPUT_TEMPORAL_BASIS_DIFFERS")));
+                var slot = model.getResource(NS+"sampleValue");
+                slot.removeAll(model.getProperty(basisProperty));
+                var missing = ContractCompatibility.assess(model,model,null,NS+"sampleContract1",grants,
+                        List.of(input),List.of(now),null);
+                assertEquals(Compatibility.INSUFFICIENT_EVIDENCE, missing.outcome());
+                assertTrue(missing.conditions().stream().anyMatch(c -> c.code().equals("OUTPUT_TEMPORAL_BASIS_UNKNOWN")));
+            }
+        } finally { current.close(); historical.close(); }
+    }
+
     @Test void unknownAndExplicitlyUnsupportedOutputsRemainDistinct() {
         var model=load();
         try {
