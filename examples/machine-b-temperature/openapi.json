@@ -1,0 +1,58 @@
+{
+  "openapi": "3.1.1",
+  "info": {
+    "title": "Synthetic machine temperature service",
+    "version": "1"
+  },
+  "servers": [{"url": "https://temperature.example"}],
+  "paths": {
+    "/temperature/current": {
+      "post": {
+        "operationId": "ReadCurrentMachineTemperature",
+        "summary": "Read the current machine temperature",
+        "description": "Return the current temperature reading for the specified machine in degrees Celsius.",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "machineId": {
+                    "type": "string",
+                    "pattern": "^Machine-[A-Z]$",
+                    "title": "Machine identifier",
+                    "description": "Identifier of the machine whose current temperature is requested."
+                  }
+                },
+                "required": ["machineId"],
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Current temperature reading",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "temperatureCelsius": {
+                      "type": "number",
+                      "title": "Temperature in degrees Celsius",
+                      "description": "Current machine temperature measured in degrees Celsius."
+                    }
+                  },
+                  "required": ["temperatureCelsius"],
+                  "additionalProperties": false
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}

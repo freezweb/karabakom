@@ -1,0 +1,10 @@
+{
+  "id": "09f646f4-4a81-4ae1-b0f0-f474cae55327",
+  "configuration": "machine-b-temperature-startup",
+  "format": {
+    "sourceType": "openapi",
+    "mediaType": "application/json",
+    "version": "3.1.1"
+  },
+  "adapter": {"id": "openapi", "version": "1"}
+}

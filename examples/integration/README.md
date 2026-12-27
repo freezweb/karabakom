@@ -138,3 +138,7 @@ Omitting either option has the same effect as false.
 - [Java registration](../../docs/provider-sdk.md) and [Java discovery](../../libraries/karabakom-consumer-sdk/README.md)
 - [TypeScript discovery](../../libraries/karabakom-consumer-typescript/README.md) for Node.js
 - [Health](../../docs/platform-deployment.md#server-health), [logs](../../docs/platform-deployment.md#application-logs) and [backup and recovery](../../docs/platform-deployment.md#cold-backup-and-isolated-restore)
+
+## Machine B temperature provider
+
+For a separate synthetic OpenAPI startup submission and offline test, see the [Machine B example](../machine-b-temperature/README.md).
