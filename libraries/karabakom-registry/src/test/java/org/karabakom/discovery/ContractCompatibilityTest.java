@@ -120,6 +120,30 @@ class ContractCompatibilityTest {
         } finally { model.close(); }
     }
 
+    @Test void machineAndLineLocalCodesDoNotInterchangeIdentifierSchemes() {
+        record LocalId(String scheme, String code) {}
+        var machine = new LocalId(NS+"plantMachineKeys", "B");
+        var line = new LocalId(NS+"productionLineKeys", "B");
+        assertEquals(machine.code(), line.code());
+        assertNotEquals(machine.scheme(), line.scheme());
+        var model = load();
+        try {
+            String c = "https://karabakom.org/karabakom/ontology/capability/";
+            String meaning = NS+"machineIdentifier";
+            String datatype = "http://www.w3.org/2001/XMLSchema#string";
+            var slot = model.getResource(NS+"sampleKey");
+            slot.addProperty(model.getProperty(c+"informationRole"), model.getResource(meaning));
+            slot.addProperty(model.getProperty(c+"valueDatatype"), model.getResource(datatype));
+            var grants = localGrants(model);
+            var correct = new ContractCompatibility.Field(meaning, machine.scheme(), null, datatype, null, NS+"machine");
+            var wrong = new ContractCompatibility.Field(meaning, line.scheme(), null, datatype, null, NS+"machine");
+            var accepted = ContractCompatibility.evaluate(model, NS+"sampleContract1", grants, List.of(correct), List.of());
+            var rejected = ContractCompatibility.evaluate(model, NS+"sampleContract1", grants, List.of(wrong), List.of());
+            assertTrue(accepted.contains(new ContractCompatibility.Finding(NS+"sampleKey", "INPUT_ATTRIBUTES_MATCH")));
+            assertTrue(rejected.contains(new ContractCompatibility.Finding(NS+"sampleKey", "MISSING_OR_INCOMPATIBLE_INPUT")));
+        } finally { model.close(); }
+    }
+
     @Test void repeatedInputsNeedDistinctOccurrencesAndCanDisplaceFlexibleAllocations() {
         var model = load();
         try {
